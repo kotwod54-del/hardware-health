@@ -1,0 +1,27 @@
+# Rust build output
+/target/
+**/target/
+/dist/
+
+# Local data and secrets
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+
+# Logs and crash dumps
+*.log
+*.dmp
+*.stackdump
+
+# Editor and operating-system files
+.idea/
+*.swp
+*.swo
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+Desktop.ini

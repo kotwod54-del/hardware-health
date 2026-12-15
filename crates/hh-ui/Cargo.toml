@@ -1,0 +1,12 @@
+[package]
+name = "hh-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Russian and English egui dashboard for hardware health"
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+hh-core = { path = "../hh-core" }

@@ -1,0 +1,13 @@
+[package]
+name = "hh-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Operating-system hardware telemetry providers"
+
+[dependencies]
+chrono.workspace = true
+hh-core = { path = "../hh-core" }
+nvml-wrapper.workspace = true
+sysinfo.workspace = true
