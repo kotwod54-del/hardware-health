@@ -15,7 +15,7 @@ repository = "https://github.com/kotwod54-del/hardware-health"
 
 [workspace.dependencies]
 chrono = { version = "0.4", features = ["serde"] }
-eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 nvml-wrapper = "0.10"
 serde = { version = "1", features = ["derive"] }
 sysinfo = "0.32"
