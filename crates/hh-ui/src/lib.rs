@@ -6,17 +6,17 @@ use hh_core::{
 };
 use std::collections::VecDeque;
 
-const BG: egui::Color32 = egui::Color32::from_rgb(12, 17, 28);
-const SIDEBAR: egui::Color32 = egui::Color32::from_rgb(15, 22, 36);
-const CARD: egui::Color32 = egui::Color32::from_rgb(21, 30, 47);
-const CARD_HOVER: egui::Color32 = egui::Color32::from_rgb(27, 38, 57);
-const BORDER: egui::Color32 = egui::Color32::from_rgb(39, 53, 75);
-const TEXT: egui::Color32 = egui::Color32::from_rgb(237, 242, 250);
-const MUTED: egui::Color32 = egui::Color32::from_rgb(141, 155, 176);
-const GREEN: egui::Color32 = egui::Color32::from_rgb(102, 224, 177);
-const BLUE: egui::Color32 = egui::Color32::from_rgb(103, 180, 255);
-const AMBER: egui::Color32 = egui::Color32::from_rgb(250, 190, 94);
-const RED: egui::Color32 = egui::Color32::from_rgb(255, 112, 132);
+const BG: egui::Color32 = egui::Color32::from_rgb(16, 21, 29);
+const SIDEBAR: egui::Color32 = egui::Color32::from_rgb(20, 27, 36);
+const CARD: egui::Color32 = egui::Color32::from_rgb(26, 35, 46);
+const CARD_HOVER: egui::Color32 = egui::Color32::from_rgb(34, 45, 58);
+const BORDER: egui::Color32 = egui::Color32::from_rgb(52, 66, 82);
+const TEXT: egui::Color32 = egui::Color32::from_rgb(230, 237, 243);
+const MUTED: egui::Color32 = egui::Color32::from_rgb(157, 171, 186);
+const GREEN: egui::Color32 = egui::Color32::from_rgb(117, 214, 176);
+const BLUE: egui::Color32 = egui::Color32::from_rgb(125, 184, 226);
+const AMBER: egui::Color32 = egui::Color32::from_rgb(233, 182, 107);
+const RED: egui::Color32 = egui::Color32::from_rgb(235, 112, 121);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Language {
@@ -163,12 +163,12 @@ impl eframe::App for Dashboard {
 
         let language = self.language;
         egui::SidePanel::left("hardware_health_navigation")
-            .exact_width(214.0)
+            .exact_width(204.0)
             .resizable(false)
             .frame(
                 egui::Frame::none()
                     .fill(SIDEBAR)
-                    .inner_margin(egui::Margin::same(18.0)),
+                    .inner_margin(egui::Margin::same(16.0)),
             )
             .show(ctx, |ui| {
                 ui.add_space(8.0);
@@ -198,7 +198,7 @@ impl eframe::App for Dashboard {
 
                 ui.add_space(30.0);
                 ui.label(
-                    egui::RichText::new(language.text("MONITORING", "МОНИТОРИНГ"))
+                    egui::RichText::new(language.text("Monitoring", "Мониторинг"))
                         .size(9.0)
                         .strong()
                         .color(MUTED)
@@ -208,7 +208,6 @@ impl eframe::App for Dashboard {
 
                 if navigation_item(
                     ui,
-                    "01",
                     language.text("Processor", "Процессор"),
                     language.text("CPU load and health", "Нагрузка и состояние"),
                     self.active_tab == DashboardTab::Cpu,
@@ -219,7 +218,6 @@ impl eframe::App for Dashboard {
                 ui.add_space(5.0);
                 if navigation_item(
                     ui,
-                    "02",
                     language.text("Graphics", "Графика"),
                     language.text("GPU telemetry", "Датчики видеокарты"),
                     self.active_tab == DashboardTab::Gpu,
@@ -230,7 +228,6 @@ impl eframe::App for Dashboard {
                 ui.add_space(5.0);
                 if navigation_item(
                     ui,
-                    "03",
                     language.text("Memory", "Память"),
                     language.text("RAM usage and tools", "Использование и инструменты"),
                     self.active_tab == DashboardTab::Memory,
@@ -241,7 +238,6 @@ impl eframe::App for Dashboard {
                 ui.add_space(5.0);
                 if navigation_item(
                     ui,
-                    "04",
                     language.text("System", "Система"),
                     language.text("OS and storage", "ОС и накопители"),
                     self.active_tab == DashboardTab::System,
@@ -277,9 +273,9 @@ impl eframe::App for Dashboard {
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin {
-                left: 28.0,
-                right: 28.0,
-                top: 24.0,
+                left: 26.0,
+                right: 26.0,
+                top: 22.0,
                 bottom: 20.0,
             }))
             .show(ctx, |ui| {
@@ -321,8 +317,8 @@ impl eframe::App for Dashboard {
                             ui.vertical(|ui| {
                                 ui.label(
                                     egui::RichText::new(language.text(
-                                        "HARDWARE / LIVE TELEMETRY",
-                                        "КОМПОНЕНТЫ / МОНИТОРИНГ",
+                                        "Hardware overview",
+                                        "Состояние компонентов",
                                     ))
                                     .size(9.0)
                                     .strong()
@@ -332,13 +328,13 @@ impl eframe::App for Dashboard {
                                 ui.add_space(4.0);
                                 ui.heading(
                                     egui::RichText::new(title)
-                                        .size(28.0)
+                                        .size(30.0)
                                         .strong()
                                         .color(TEXT),
                                 );
                                 ui.label(
                                     egui::RichText::new(subtitle)
-                                        .size(11.0)
+                                        .size(12.0)
                                         .color(MUTED),
                                 );
                             });
@@ -478,7 +474,6 @@ impl eframe::App for Dashboard {
 
 fn navigation_item(
     ui: &mut egui::Ui,
-    number: &str,
     title: &str,
     subtitle: &str,
     selected: bool,
@@ -505,22 +500,20 @@ fn navigation_item(
         );
     }
 
-    ui.painter().text(
-        rect.left_top() + egui::vec2(13.0, 17.0),
-        egui::Align2::LEFT_CENTER,
-        number,
-        egui::FontId::proportional(10.0),
-        if selected { accent } else { MUTED },
+    ui.painter().circle_filled(
+        rect.left_top() + egui::vec2(17.0, 20.0),
+        if selected { 4.0 } else { 2.5 },
+        if selected { accent } else { BORDER },
     );
     ui.painter().text(
-        rect.left_top() + egui::vec2(43.0, 19.0),
+        rect.left_top() + egui::vec2(32.0, 19.0),
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::proportional(12.0),
         if selected { TEXT } else { MUTED },
     );
     ui.painter().text(
-        rect.left_top() + egui::vec2(43.0, 40.0),
+        rect.left_top() + egui::vec2(32.0, 40.0),
         egui::Align2::LEFT_CENTER,
         subtitle,
         egui::FontId::proportional(9.0),
@@ -534,7 +527,7 @@ fn status_strip(ui: &mut egui::Ui, language: Language, updated_at: String) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("●").size(11.0).color(GREEN));
             ui.label(
-                egui::RichText::new(language.text("LIVE", "АКТИВНО"))
+                egui::RichText::new(language.text("Monitoring", "Мониторинг"))
                     .size(10.0)
                     .strong()
                     .color(GREEN),
@@ -542,7 +535,7 @@ fn status_strip(ui: &mut egui::Ui, language: Language, updated_at: String) {
             ui.separator();
             ui.label(
                 egui::RichText::new(
-                    language.text("All sensors are updating", "Датчики обновляют показания"),
+                    language.text("Sensor readings are updating", "Датчики обновляют показания"),
                 )
                 .size(10.0)
                 .color(TEXT),
@@ -551,7 +544,7 @@ fn status_strip(ui: &mut egui::Ui, language: Language, updated_at: String) {
                 ui.label(
                     egui::RichText::new(format!(
                         "{} {updated_at} UTC",
-                        language.text("LAST UPDATE", "ОБНОВЛЕНО")
+                        language.text("Updated", "Обновлено")
                     ))
                     .size(9.0)
                     .color(MUTED),
@@ -710,63 +703,62 @@ fn chart_stat(ui: &mut egui::Ui, label: &str, value: Option<f32>, color: egui::C
 fn cpu_card(ui: &mut egui::Ui, cpu: &CpuSnapshot, language: Language) {
     card(ui, |ui| {
         section_header(ui, language.text("PROCESSOR", "ПРОЦЕССОР"), "CPU", GREEN);
-        ui.add_space(8.0);
-        health_badge(ui, &assess_cpu(cpu), language);
-        ui.add_space(14.0);
+        ui.add_space(12.0);
 
         let name = if cpu.name == "Unknown CPU" {
             language.text("Unknown CPU", "Неизвестный процессор")
         } else {
             &cpu.name
         };
-        ui.label(egui::RichText::new(name).size(14.0).strong().color(TEXT));
+        ui.label(egui::RichText::new(name).size(15.0).strong().color(TEXT));
         ui.add_space(14.0);
 
         let usage = cpu.usage_percent.clamp(0.0, 100.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(format!("{usage:.0}"))
-                    .size(42.0)
+        ui.columns(2, |columns| {
+            let main = &mut columns[0];
+            main.label(
+                egui::RichText::new(format!("{usage:.0}%"))
+                    .size(52.0)
                     .strong()
                     .color(GREEN),
             );
-            ui.vertical(|ui| {
-                ui.add_space(9.0);
-                ui.label(egui::RichText::new("%").size(15.0).color(MUTED));
-                ui.label(
-                    egui::RichText::new(language.text("Processor load", "Загрузка процессора"))
-                        .size(10.0)
-                        .color(MUTED),
-                );
-            });
-        });
-        ui.add_space(8.0);
-        ui.add(
-            egui::ProgressBar::new(usage / 100.0)
-                .desired_height(7.0)
-                .fill(GREEN)
-                .show_percentage(),
-        );
-        ui.add_space(18.0);
+            main.label(
+                egui::RichText::new(language.text("Processor load", "Загрузка процессора"))
+                    .size(11.0)
+                    .color(MUTED),
+            );
+            main.add_space(10.0);
+            main.add(
+                egui::ProgressBar::new(usage / 100.0)
+                    .desired_height(8.0)
+                    .fill(GREEN)
+                    .show_percentage(),
+            );
 
-        ui.columns(3, |columns| {
+            let details = &mut columns[1];
+            health_badge(details, &assess_cpu(cpu), language);
+            details.add_space(18.0);
             metric(
-                &mut columns[0],
-                language.text("FREQUENCY", "ЧАСТОТА"),
-                &format!("{} MHz", cpu.frequency_mhz),
-            );
-            metric(
-                &mut columns[1],
-                language.text("LOGICAL CORES", "ЛОГИЧЕСКИЕ ЯДРА"),
-                &cpu.logical_cores.to_string(),
-            );
-            metric(
-                &mut columns[2],
+                details,
                 language.text("TEMPERATURE", "ТЕМПЕРАТУРА"),
                 &cpu.temperature_c
                     .map(|value| format!("{value:.0} °C"))
-                    .unwrap_or_else(|| language.text("N/A", "Н/Д").to_owned()),
+                    .unwrap_or_else(|| language.text("Unavailable", "Недоступна").to_owned()),
             );
+            details.add_space(14.0);
+            details.horizontal(|ui| {
+                metric(
+                    ui,
+                    language.text("FREQUENCY", "ЧАСТОТА"),
+                    &format!("{} MHz", cpu.frequency_mhz),
+                );
+                ui.add_space(28.0);
+                metric(
+                    ui,
+                    language.text("CORES", "ЯДРА"),
+                    &cpu.logical_cores.to_string(),
+                );
+            });
         });
     });
 }
@@ -1354,8 +1346,8 @@ fn card(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::none()
         .fill(CARD)
         .stroke(egui::Stroke::new(1.0_f32, BORDER))
-        .rounding(egui::Rounding::same(14.0))
-        .inner_margin(20.0)
+        .rounding(egui::Rounding::same(11.0))
+        .inner_margin(18.0)
         .show(ui, content);
 }
 
