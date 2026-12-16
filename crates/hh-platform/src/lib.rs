@@ -6,6 +6,134 @@ use nvml_wrapper::Nvml;
 use sysinfo::{Disks, System};
 
 #[cfg(windows)]
+fn enable_standby_cache_privilege() -> Result<(), String> {
+    use std::{ffi::c_void, ptr::null_mut};
+
+    type Handle = *mut c_void;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Luid {
+        low_part: u32,
+        high_part: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct LuidAndAttributes {
+        luid: Luid,
+        attributes: u32,
+    }
+
+    #[repr(C)]
+    struct TokenPrivileges {
+        privilege_count: u32,
+        privileges: [LuidAndAttributes; 1],
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(
+            process_handle: Handle,
+            desired_access: u32,
+            token_handle: *mut Handle,
+        ) -> i32;
+        fn LookupPrivilegeValueW(
+            system_name: *const u16,
+            name: *const u16,
+            luid: *mut Luid,
+        ) -> i32;
+        fn AdjustTokenPrivileges(
+            token_handle: Handle,
+            disable_all_privileges: i32,
+            new_state: *const TokenPrivileges,
+            buffer_length: u32,
+            previous_state: *mut TokenPrivileges,
+            return_length: *mut u32,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CloseHandle(object: Handle) -> i32;
+        fn GetCurrentProcess() -> Handle;
+        fn GetLastError() -> u32;
+        fn SetLastError(error: u32);
+    }
+
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+    const SE_PRIVILEGE_ENABLED: u32 = 0x0000_0002;
+    const ERROR_NOT_ALL_ASSIGNED: u32 = 1300;
+
+    let mut token = null_mut();
+    if unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES,
+            &mut token,
+        )
+    } == 0
+    {
+        return Err(format!(
+            "Could not access the process token to enable SeProfileSingleProcessPrivilege: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    let result = (|| {
+        let privilege_name = "SeProfileSingleProcessPrivilege\0"
+            .encode_utf16()
+            .collect::<Vec<_>>();
+        let mut luid = Luid::default();
+        if unsafe { LookupPrivilegeValueW(null_mut(), privilege_name.as_ptr(), &mut luid) } == 0 {
+            return Err(format!(
+                "Could not find SeProfileSingleProcessPrivilege: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+
+        let privileges = TokenPrivileges {
+            privilege_count: 1,
+            privileges: [LuidAndAttributes {
+                luid,
+                attributes: SE_PRIVILEGE_ENABLED,
+            }],
+        };
+        unsafe { SetLastError(0) };
+        if unsafe {
+            AdjustTokenPrivileges(
+                token,
+                0,
+                &privileges,
+                0,
+                null_mut(),
+                null_mut(),
+            )
+        } == 0
+        {
+            return Err(format!(
+                "Could not enable SeProfileSingleProcessPrivilege: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+
+        let last_error = unsafe { GetLastError() };
+        if last_error == ERROR_NOT_ALL_ASSIGNED {
+            return Err(
+                "SeProfileSingleProcessPrivilege is not available to this process. Run Hardware Health as an administrator and try again."
+                    .into(),
+            );
+        }
+
+        Ok(())
+    })();
+
+    unsafe { CloseHandle(token) };
+    result
+}
+
+#[cfg(windows)]
 pub fn clear_standby_cache() -> Result<(), String> {
     use std::{ffi::c_void, mem::size_of};
 
@@ -18,6 +146,9 @@ pub fn clear_standby_cache() -> Result<(), String> {
         ) -> i32;
         fn RtlNtStatusToDosError(status: i32) -> u32;
     }
+
+    // This command requires SeProfileSingleProcessPrivilege, which Windows normally disables.
+    enable_standby_cache_privilege()?;
 
     // Windows native memory-list command for purging the standby page list.
     const SYSTEM_MEMORY_LIST_INFORMATION: u32 = 80;

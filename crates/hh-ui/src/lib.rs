@@ -1,10 +1,14 @@
 use chrono::{DateTime, Utc};
 use eframe::egui;
 use hh_core::{
-    assess_cpu, assess_gpu, CpuSnapshot, DiskSnapshot, GpuSnapshot, HealthAssessment, HealthStatus,
-    MemorySnapshot, SystemInfoSnapshot, SystemSnapshot,
+    assess_cpu, assess_disk, assess_gpu, assess_gpu_memory, assess_memory, CpuSnapshot,
+    DiskSnapshot, GpuSnapshot, HealthAssessment, HealthStatus, MemorySnapshot, SystemInfoSnapshot,
+    SystemSnapshot,
 };
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 const BG: egui::Color32 = egui::Color32::from_rgb(16, 21, 29);
 const SIDEBAR: egui::Color32 = egui::Color32::from_rgb(20, 27, 36);
@@ -65,6 +69,7 @@ pub struct Dashboard {
     clear_standby_requested: bool,
     show_clear_confirmation: bool,
     cleanup_result: Option<Result<(), String>>,
+    support_summary_copied_at: Option<Instant>,
 }
 
 impl Dashboard {
@@ -79,6 +84,7 @@ impl Dashboard {
             clear_standby_requested: false,
             show_clear_confirmation: false,
             cleanup_result: None,
+            support_summary_copied_at: None,
         };
         dashboard.record_history();
         dashboard
@@ -99,6 +105,50 @@ impl Dashboard {
 
     pub fn set_cleanup_result(&mut self, result: Result<(), String>) {
         self.cleanup_result = Some(result);
+    }
+
+    fn diagnostic_summary(&self) -> String {
+        let snapshot = &self.snapshot;
+        let memory = &snapshot.memory;
+        let disks = snapshot
+            .disks
+            .iter()
+            .filter(|disk| disk.total_bytes > 0)
+            .map(|disk| {
+                let available = disk.available_bytes.min(disk.total_bytes);
+                format!(
+                    "- {} free of {}",
+                    format_bytes(available, Language::English),
+                    format_bytes(disk.total_bytes, Language::English),
+                )
+            })
+            .collect::<Vec<_>>();
+        let gpus = snapshot
+            .gpus
+            .iter()
+            .map(|gpu| {
+                let usage = gpu
+                    .utilization_percent
+                    .map(|usage| format!("{usage}% load"))
+                    .unwrap_or_else(|| "telemetry unavailable".to_owned());
+                format!("- {}: {usage}", gpu.name)
+            })
+            .collect::<Vec<_>>();
+
+        format!(
+            "Hardware Health support summary\nGenerated: {} UTC\n\nSystem\n- OS: {}\n- Architecture: {}\n\nCPU\n- {}\n- {:.0}% load, {} MHz, {} logical cores\n\nMemory\n- {} available of {}\n\nGraphics\n{}\n\nStorage\n{}\n\nReview this summary before sharing. It excludes the computer name and storage paths.",
+            snapshot.captured_at.format("%Y-%m-%d %H:%M:%S"),
+            snapshot.system.os_version.as_deref().or(snapshot.system.os_name.as_deref()).unwrap_or("Unavailable"),
+            snapshot.system.cpu_architecture.as_deref().unwrap_or("Unavailable"),
+            snapshot.cpu.name,
+            snapshot.cpu.usage_percent,
+            snapshot.cpu.frequency_mhz,
+            snapshot.cpu.logical_cores,
+            format_bytes(memory.available_bytes.min(memory.total_bytes), Language::English),
+            format_bytes(memory.total_bytes, Language::English),
+            if gpus.is_empty() { "- No GPU telemetry reported".to_owned() } else { gpus.join("\n") },
+            if disks.is_empty() { "- No storage capacity reported".to_owned() } else { disks.join("\n") },
+        )
     }
 
     fn record_history(&mut self) {
@@ -343,6 +393,17 @@ impl eframe::App for Dashboard {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     if ui
+                                        .button(language.text("Copy support summary", "Скопировать сводку"))
+                                        .on_hover_text(language.text(
+                                            "Copies a privacy-conscious support summary. Review it before sharing.",
+                                            "Копирует сводку для поддержки без имени компьютера и путей. Проверьте её перед отправкой.",
+                                        ))
+                                        .clicked()
+                                    {
+                                        ctx.copy_text(self.diagnostic_summary());
+                                        self.support_summary_copied_at = Some(Instant::now());
+                                    }
+                                    if ui
                                         .button(language.text("RU", "EN"))
                                         .on_hover_text(language.text(
                                             "Switch language",
@@ -367,6 +428,8 @@ impl eframe::App for Dashboard {
                             ui,
                             language,
                             self.snapshot.captured_at.format("%H:%M:%S").to_string(),
+                            self.support_summary_copied_at
+                                .is_some_and(|copied_at| copied_at.elapsed() < Duration::from_secs(4)),
                         );
                         ui.add_space(18.0);
 
@@ -522,7 +585,12 @@ fn navigation_item(
     response.clicked()
 }
 
-fn status_strip(ui: &mut egui::Ui, language: Language, updated_at: String) {
+fn status_strip(
+    ui: &mut egui::Ui,
+    language: Language,
+    updated_at: String,
+    support_summary_copied: bool,
+) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("●").size(11.0).color(GREEN));
@@ -541,6 +609,14 @@ fn status_strip(ui: &mut egui::Ui, language: Language, updated_at: String) {
                 .color(TEXT),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if support_summary_copied {
+                    ui.label(
+                        egui::RichText::new(language.text("Support summary copied", "Сводка скопирована"))
+                            .size(9.0)
+                            .color(GREEN),
+                    );
+                    ui.add_space(16.0);
+                }
                 ui.label(
                     egui::RichText::new(format!(
                         "{} {updated_at} UTC",
@@ -829,6 +905,8 @@ fn memory_card(ui: &mut egui::Ui, memory: &MemorySnapshot, language: Language) {
             "RAM",
             BLUE,
         );
+        ui.add_space(8.0);
+        health_badge(ui, &assess_memory(memory), language);
         ui.add_space(14.0);
 
         let total_gib = memory.total_bytes as f64 / 1024_f64.powi(3);
@@ -978,7 +1056,22 @@ fn storage_section(ui: &mut egui::Ui, disks: &[DiskSnapshot], language: Language
         return;
     }
 
-    for disk in disks {
+    let mut sorted_disks = disks.iter().collect::<Vec<_>>();
+    sorted_disks.sort_by(|left, right| {
+        let left_usage = if left.total_bytes == 0 {
+            -1.0
+        } else {
+            1.0 - left.available_bytes.min(left.total_bytes) as f64 / left.total_bytes as f64
+        };
+        let right_usage = if right.total_bytes == 0 {
+            -1.0
+        } else {
+            1.0 - right.available_bytes.min(right.total_bytes) as f64 / right.total_bytes as f64
+        };
+        right_usage.total_cmp(&left_usage)
+    });
+
+    for disk in sorted_disks {
         disk_card(ui, disk, language);
         ui.add_space(10.0);
     }
@@ -992,6 +1085,9 @@ fn disk_card(ui: &mut egui::Ui, disk: &DiskSnapshot, language: Language) {
             disk.mount_point.as_str()
         };
         section_header(ui, title, &disk.file_system, AMBER);
+        ui.add_space(8.0);
+        let assessment = assess_disk(disk);
+        health_badge(ui, &assessment, language);
         ui.add_space(12.0);
 
         if disk.total_bytes == 0 {
@@ -1009,7 +1105,7 @@ fn disk_card(ui: &mut egui::Ui, disk: &DiskSnapshot, language: Language) {
         let available_bytes = disk.available_bytes.min(disk.total_bytes);
         let used_bytes = disk.total_bytes - available_bytes;
         let usage = used_bytes as f64 / disk.total_bytes as f64;
-        let usage_color = if usage >= 0.9 { AMBER } else { BLUE };
+        let usage_color = health_status_color(assessment.status, BLUE);
         ui.add(
             egui::ProgressBar::new(usage as f32)
                 .desired_height(8.0)
@@ -1106,23 +1202,47 @@ fn memory_tools(
                 Err(error) => {
                     ui.colored_label(
                         RED,
-                        format!(
-                            "{}: {error}",
-                            language.text("Cleanup failed", "Не удалось очистить кэш")
+                        language.text(
+                            "Windows could not clear the standby cache.",
+                            "Windows не удалось очистить кэш ожидания.",
                         ),
                     );
                     ui.label(
-                        egui::RichText::new(language.text(
-                            "The operation may require administrator privileges.",
-                            "Для операции могут потребоваться права администратора.",
-                        ))
-                        .size(10.0)
-                        .color(MUTED),
+                        egui::RichText::new(localize_cleanup_error(error, language))
+                            .size(10.0)
+                            .color(MUTED),
                     );
                 }
             }
         }
     });
+}
+
+fn localize_cleanup_error(error: &str, language: Language) -> String {
+    if error.contains("SeProfileSingleProcessPrivilege is not available") {
+        return language
+            .text(
+                "Your Windows account does not have the required privilege. Close Hardware Health, then choose Run as administrator and try again.",
+                "У учётной записи Windows нет необходимого разрешения. Закройте Hardware Health, запустите его от имени администратора и повторите попытку.",
+            )
+            .to_owned();
+    }
+
+    if error.contains("Could not enable SeProfileSingleProcessPrivilege")
+        || error.contains("Could not access the process token")
+    {
+        return language
+            .text(
+                "Hardware Health could not enable the Windows privilege needed for this action. Run the application as an administrator and try again.",
+                "Hardware Health не удалось включить системное разрешение, необходимое для этой операции. Запустите приложение от имени администратора и повторите попытку.",
+            )
+            .to_owned();
+    }
+
+    format!(
+        "{}: {error}",
+        language.text("Technical details", "Технические сведения")
+    )
 }
 
 fn show_clear_confirmation(ctx: &egui::Context, language: Language, is_open: &mut bool) -> bool {
@@ -1282,7 +1402,8 @@ fn gpu_card(ui: &mut egui::Ui, gpu: &GpuSnapshot, language: Language) {
         if let (Some(used), Some(total)) = (gpu.memory_used_mib, gpu.memory_total_mib) {
             if total > 0 {
                 let usage = (used as f64 / total as f64).clamp(0.0, 1.0) as f32;
-                let color = if usage >= 0.9 { AMBER } else { BLUE };
+                let vram_assessment = assess_gpu_memory(gpu);
+                let color = health_status_color(vram_assessment.status, BLUE);
                 ui.add_space(12.0);
                 ui.label(
                     egui::RichText::new(format!(
@@ -1298,6 +1419,8 @@ fn gpu_card(ui: &mut egui::Ui, gpu: &GpuSnapshot, language: Language) {
                         .desired_height(6.0)
                         .fill(color),
                 );
+                ui.add_space(8.0);
+                health_badge(ui, &vram_assessment, language);
             }
         }
 
@@ -1366,6 +1489,15 @@ fn section_header(ui: &mut egui::Ui, category: &str, label: &str, accent: egui::
     });
 }
 
+fn health_status_color(status: HealthStatus, normal: egui::Color32) -> egui::Color32 {
+    match status {
+        HealthStatus::Good => normal,
+        HealthStatus::Warning => AMBER,
+        HealthStatus::Critical => RED,
+        HealthStatus::Unknown => MUTED,
+    }
+}
+
 fn health_badge(ui: &mut egui::Ui, assessment: &HealthAssessment, language: Language) {
     let (label, color) = match assessment.status {
         HealthStatus::Good => (language.text("GOOD", "НОРМА"), GREEN),
@@ -1421,6 +1553,54 @@ fn health_badge(ui: &mut egui::Ui, assessment: &HealthAssessment, language: Lang
             "No thermal concern in the current reading.",
             "Текущая температура в норме.",
         ),
+        "Memory capacity information is unavailable." => language.text(
+            "Memory capacity information is unavailable.",
+            "Информация об объёме памяти недоступна.",
+        ),
+        "Very little memory is available." => language.text(
+            "Very little memory is available.",
+            "Свободной оперативной памяти почти не осталось.",
+        ),
+        "Memory availability is low." => language.text(
+            "Memory availability is low.",
+            "Доступно мало оперативной памяти.",
+        ),
+        "Memory availability is normal." => language.text(
+            "Memory availability is normal.",
+            "Доступный объём оперативной памяти в норме.",
+        ),
+        "Storage capacity information is unavailable." => language.text(
+            "Storage capacity information is unavailable.",
+            "Информация об объёме накопителя недоступна.",
+        ),
+        "Very little storage space is free." => language.text(
+            "Very little storage space is free.",
+            "На накопителе почти не осталось свободного места.",
+        ),
+        "Storage space is running low." => language.text(
+            "Storage space is running low.",
+            "Свободное место на накопителе заканчивается.",
+        ),
+        "Storage space is sufficient." => language.text(
+            "Storage space is sufficient.",
+            "Свободного места на накопителе достаточно.",
+        ),
+        "GPU memory telemetry is unavailable." => language.text(
+            "GPU memory telemetry is unavailable.",
+            "Данные о видеопамяти недоступны.",
+        ),
+        "GPU memory is almost full." => language.text(
+            "GPU memory is almost full.",
+            "Видеопамять почти полностью занята.",
+        ),
+        "GPU memory use is high." => language.text(
+            "GPU memory use is high.",
+            "Высокое использование видеопамяти.",
+        ),
+        "GPU memory use is normal." => language.text(
+            "GPU memory use is normal.",
+            "Использование видеопамяти в норме.",
+        ),
         text => text,
     };
     ui.label(egui::RichText::new(explanation).size(9.0).color(MUTED));
@@ -1437,6 +1617,29 @@ fn metric(ui: &mut egui::Ui, label: &str, value: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_summary_excludes_computer_name_and_storage_paths() {
+        let dashboard = Dashboard::new(SystemSnapshot {
+            system: SystemInfoSnapshot {
+                host_name: Some("private-workstation".into()),
+                os_name: Some("Windows".into()),
+                ..Default::default()
+            },
+            disks: vec![DiskSnapshot {
+                mount_point: "C:\\Users\\private".into(),
+                total_bytes: 100 * 1024 * 1024 * 1024,
+                available_bytes: 50 * 1024 * 1024 * 1024,
+                ..Default::default()
+            }],
+            ..SystemSnapshot::default()
+        });
+
+        let summary = dashboard.diagnostic_summary();
+        assert!(!summary.contains("private-workstation"));
+        assert!(!summary.contains("C:\\Users\\private"));
+        assert!(summary.contains("Review this summary before sharing."));
+    }
 
     #[test]
     fn telemetry_history_keeps_only_the_latest_sixty_samples() {

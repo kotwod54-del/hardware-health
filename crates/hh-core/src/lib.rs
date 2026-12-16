@@ -135,6 +135,94 @@ pub fn assess_cpu(cpu: &CpuSnapshot) -> HealthAssessment {
     }
 }
 
+/// Assesses current memory pressure from available RAM, not hardware condition.
+pub fn assess_memory(memory: &MemorySnapshot) -> HealthAssessment {
+    if memory.total_bytes == 0 {
+        return HealthAssessment {
+            status: HealthStatus::Unknown,
+            score: None,
+            explanation: "Memory capacity information is unavailable.",
+        };
+    }
+
+    let available_ratio = memory.available_bytes.min(memory.total_bytes) as f64
+        / memory.total_bytes as f64;
+    let (status, explanation) = if available_ratio <= 0.05 {
+        (HealthStatus::Critical, "Very little memory is available.")
+    } else if available_ratio <= 0.15 {
+        (HealthStatus::Warning, "Memory availability is low.")
+    } else {
+        (HealthStatus::Good, "Memory availability is normal.")
+    };
+
+    HealthAssessment {
+        status,
+        score: None,
+        explanation,
+    }
+}
+
+/// Assesses remaining storage capacity, not drive SMART health or reliability.
+pub fn assess_disk(disk: &DiskSnapshot) -> HealthAssessment {
+    if disk.total_bytes == 0 {
+        return HealthAssessment {
+            status: HealthStatus::Unknown,
+            score: None,
+            explanation: "Storage capacity information is unavailable.",
+        };
+    }
+
+    let available_ratio = disk.available_bytes.min(disk.total_bytes) as f64
+        / disk.total_bytes as f64;
+    let (status, explanation) = if available_ratio <= 0.05 {
+        (HealthStatus::Critical, "Very little storage space is free.")
+    } else if available_ratio <= 0.15 {
+        (HealthStatus::Warning, "Storage space is running low.")
+    } else {
+        (HealthStatus::Good, "Storage space is sufficient.")
+    };
+
+    HealthAssessment {
+        status,
+        score: None,
+        explanation,
+    }
+}
+
+/// Assesses VRAM pressure when the GPU exposes memory telemetry.
+pub fn assess_gpu_memory(gpu: &GpuSnapshot) -> HealthAssessment {
+    let (Some(used), Some(total)) = (gpu.memory_used_mib, gpu.memory_total_mib) else {
+        return HealthAssessment {
+            status: HealthStatus::Unknown,
+            score: None,
+            explanation: "GPU memory telemetry is unavailable.",
+        };
+    };
+    if total == 0 {
+        return HealthAssessment {
+            status: HealthStatus::Unknown,
+            score: None,
+            explanation: "GPU memory telemetry is unavailable.",
+        };
+    }
+
+    let used = used.min(total);
+    let used_ratio = used as f64 / total as f64;
+    let (status, explanation) = if used_ratio >= 0.95 {
+        (HealthStatus::Critical, "GPU memory is almost full.")
+    } else if used_ratio >= 0.85 {
+        (HealthStatus::Warning, "GPU memory use is high.")
+    } else {
+        (HealthStatus::Good, "GPU memory use is normal.")
+    };
+
+    HealthAssessment {
+        status,
+        score: None,
+        explanation,
+    }
+}
+
 pub fn assess_gpu(gpu: &GpuSnapshot) -> HealthAssessment {
     let Some(temp) = gpu.temperature_c else {
         return HealthAssessment {
@@ -213,5 +301,51 @@ mod tests {
         assert_eq!(assess_gpu(&warning).status, HealthStatus::Warning);
         assert_eq!(assess_gpu(&critical).status, HealthStatus::Critical);
         assert_eq!(assess_gpu(&unknown).status, HealthStatus::Unknown);
+    }
+
+    #[test]
+    fn resource_pressure_thresholds_are_conservative() {
+        let memory_good = MemorySnapshot {
+            total_bytes: 100,
+            available_bytes: 16,
+            ..Default::default()
+        };
+        let memory_warning = MemorySnapshot {
+            total_bytes: 100,
+            available_bytes: 15,
+            ..Default::default()
+        };
+        let memory_critical = MemorySnapshot {
+            total_bytes: 100,
+            available_bytes: 5,
+            ..Default::default()
+        };
+        let disk_warning = DiskSnapshot {
+            total_bytes: 100,
+            available_bytes: 15,
+            ..Default::default()
+        };
+        let vram_critical = GpuSnapshot {
+            memory_used_mib: Some(95),
+            memory_total_mib: Some(100),
+            ..Default::default()
+        };
+
+        assert_eq!(assess_memory(&memory_good).status, HealthStatus::Good);
+        assert_eq!(assess_memory(&memory_warning).status, HealthStatus::Warning);
+        assert_eq!(assess_memory(&memory_critical).status, HealthStatus::Critical);
+        assert_eq!(assess_memory(&MemorySnapshot::default()).status, HealthStatus::Unknown);
+        assert_eq!(assess_disk(&disk_warning).status, HealthStatus::Warning);
+        assert_eq!(assess_disk(&DiskSnapshot::default()).status, HealthStatus::Unknown);
+        assert_eq!(assess_gpu_memory(&vram_critical).status, HealthStatus::Critical);
+        assert_eq!(assess_gpu_memory(&GpuSnapshot::default()).status, HealthStatus::Unknown);
+        assert_eq!(
+            assess_gpu_memory(&GpuSnapshot {
+                memory_total_mib: Some(100),
+                ..Default::default()
+            })
+            .status,
+            HealthStatus::Unknown
+        );
     }
 }
